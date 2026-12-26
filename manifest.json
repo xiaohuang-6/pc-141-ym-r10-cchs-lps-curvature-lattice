@@ -1,0 +1,43 @@
+{
+  "block": "YM-R10",
+  "claim_type": "partial_result",
+  "entrypoint": "bash verify.sh",
+  "files": {
+    "README.md": {
+      "bytes": 5458,
+      "sha256": "463a1c77bae8caaa3e58cd4ceb9fad0db7b048a15640b321f39c9a9234621307"
+    },
+    "check_output.txt": {
+      "bytes": 950,
+      "sha256": "c955aa71dcf61ad4c5fd1a00f40249d82f751d17a439dabdb55f67362caa51bb"
+    },
+    "log.md": {
+      "bytes": 5118,
+      "sha256": "b00ae0cd87b7a61ae1fbe2139cfa32256a2deee2a985a27a41d294794ac54355"
+    },
+    "proof.md": {
+      "bytes": 64664,
+      "sha256": "de9dadda3ef63920939759b392a39ff90304f0bdc6276f6136453198e3bc48d3"
+    },
+    "trace/events.jsonl": {
+      "bytes": 2245,
+      "sha256": "4f4d8844ada9e0934113d877fa89e7f838445cd7faa86149ca3e59933cd215fc"
+    },
+    "verify.py": {
+      "bytes": 34244,
+      "sha256": "81f48c802a29305740c0aa5776adf1664e0ca825d3f812ab24f6da50d73f2838"
+    },
+    "verify.sh": {
+      "bytes": 172,
+      "sha256": "75a4739c0611312f2149be83728148062d7a2d62a8b3bc9dfd49ff282740fc0d"
+    }
+  },
+  "packages": {
+    "numpy": "2.5.4",
+    "python-flint": "0.9.0",
+    "sympy": "1.14.0"
+  },
+  "problem": "PC-141",
+  "python": "3.13.18",
+  "tamper_entrypoint": "python3 -B verify.py --tamper"
+}
