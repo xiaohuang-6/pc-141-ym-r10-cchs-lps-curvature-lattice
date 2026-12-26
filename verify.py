@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import sys
 from fractions import Fraction
 
@@ -38,7 +39,7 @@ def default_params() -> dict:
         "sinc_bound_const": Fraction(5, 1),
         "shift_bound_const": Fraction(5, 1),
         "cube_norm_const": Fraction(5, 2),
-        # Theorem 2: optimal generalized DeTurck & periodic Loomis-Whitney & LPS & quartic iff
+        # Theorem 2: optimal generalized DeTurck & periodic Loomis-Whitney & conditional energy estimate & quartic iff
         "deturck_theta_star": Fraction(3, 4),
         "deturck_ratio_star": Fraction(1, 8),
         "deturck_sub_c": Fraction(1, 2),
@@ -68,7 +69,10 @@ def default_params() -> dict:
         "su2_uv_coeff": Fraction(36, 1),
         "su3_uv_coeff": Fraction(96, 1),
         "su2_alpha_max_ratio": Fraction(1, 1),  # alpha <= 1 * beta
-        "su2_equip_per_mode_factor": Fraction(3, 1),  # (n^2 - 1) * (N^3 - 1)
+        "su2_equip_per_mode_factor": Fraction(3, 1),  # GFF around U=I: (n^2 - 1) * (N^3 - 1)
+        "su2_flat_limit_const": Fraction(-1, 1),  # Full flat-set SU(2) limit: 3*N^3 - 1
+        "thm5_ex_N": Fraction(3, 1),  # Must satisfy N >= 3
+        "thm5_ex_h": Fraction(1, 6),  # Must satisfy informative range (never h >= 2/3 or h = 1)
         "poisson_bessel_sign": Fraction(1, 1),
         "su2_casimir": Fraction(3, 4),
     }
@@ -297,7 +301,7 @@ def verify_theorem2(p: dict) -> dict:
     s3_arb = flint.arb(3) * (PI_ARB / 2) ** (flint.arb(4) / 3)
     s3_over_8 = s3_arb / 8
 
-    # Check LPS exponent identity 2/r + 3/q = 2 for q in {2, 3, 6, 12}
+    # Check conditional energy-estimate exponent identity 2/r + 3/q = 2 for q in {2, 3, 6, 12}
     for qv in [Fraction(2), Fraction(3), Fraction(6), Fraction(12)]:
         rv = Fraction(2) * qv / (2 * qv - 3)
         assert Fraction(2) / rv + Fraction(3) / qv == Fraction(2)
@@ -619,23 +623,53 @@ def verify_theorem5(p: dict) -> dict:
         kappa_f = float(Fraction(2 * (n * n - 1), n))
         assert abs(lap_sum - (-kappa_f * f0)) < 1e-6
 
-    # 3. Verify exponential supermartingale identity & coming-down-from-U_0 comparison vs #7341
-    # Check algebra: d/ds(alpha(s)) = kappa * alpha(s) cancels -kappa * alpha(s) * S_W,
-    # leaving -alpha*(beta - alpha)*||grad S_W||^2 <= 0 iff alpha <= alpha_max_ratio * beta
+    # 3. Verify exponential supermartingale identity, exact informative range vs M_n*beta*|P|,
+    #    unit-window impossibility, and valid N >= 3 example beating both trivial and #7341 bounds
     assert p["su2_alpha_max_ratio"] <= Fraction(1, 1)
-    beta_t = Fraction(40, 1)  # e.g., g0=1, a=1/10 -> beta = 4/(1*0.1) = 40
+    # Check exact M_n = sup_{U in SU(n)} (1 - (1/n) Re Tr U) and unit-window impossibility for all n >= 2
+    for n in (2, 3, 4, 5):
+        m_n = flint.arb(2) if n % 2 == 0 else flint.arb(1) + (PI_ARB / n).cos()
+        kappa_n = flint.arb(2 * (n * n - 1)) / n
+        assert m_n <= flint.arb(2) + flint.arb(1) / (10 ** 80)
+        # Even at eps = 0 and s_0 = 0 (most favorable possible), (M_n - 1) + 1 = M_n <= 2 < 3 <= kappa_n,
+        # so unit window h = 1 ALWAYS exceeds M_n * beta * |P|
+        assert kappa_n > m_n
+        if n == 2:
+            # Asymptotic eps -> inf threshold (M_2 - 1)/kappa_2 = 1/3; eps = 0 worst-case s_0 = 0 threshold = 2/3
+            assert abs((m_n - 1) / kappa_n - flint.arb(1) / 3) < flint.arb(1) / (10 ** 80)
+            assert abs(m_n / kappa_n - flint.arb(2) / 3) < flint.arb(1) / (10 ** 80)
+    # Valid N >= 3 SU(2) example: N = 3 (|P| = 81), beta = 40, S_0 = 10, eps = 0, h = T = 1/6
+    N_ex = p["thm5_ex_N"]
+    assert N_ex >= Fraction(3, 1) and N_ex.denominator == 1
+    P_cnt = 3 * (N_ex ** 3)
+    beta_t = Fraction(40, 1)
     S0 = Fraction(10, 1)
-    P_cnt = Fraction(3 * 8, 1)
-    T_win = Fraction(1, 1)
-    b_7341 = (beta_t + 2) * (S0 + 3 * P_cnt * T_win) + beta_t
-    b_ours_0 = beta_t * S0 + 3 * beta_t * P_cnt * T_win + 1
-    assert b_ours_0 < b_7341
-    assert b_7341 - b_ours_0 == 2 * (S0 + 3 * P_cnt * T_win) + beta_t - 1
+    s0_frac = S0 / P_cnt
+    h_ex = p["thm5_ex_h"]
+    assert Fraction(0, 1) < h_ex < (Fraction(2, 1) - s0_frac) / 3 - Fraction(1, 1) / (3 * beta_t * P_cnt)
+    b_triv = 2 * beta_t * P_cnt
+    b_ours_0 = beta_t * S0 + 3 * beta_t * P_cnt * h_ex + 1
+    b_7341 = (beta_t + 2) * (S0 + 3 * P_cnt * h_ex) + beta_t
+    assert b_ours_0 < b_triv  # strictly informative against trivial 2*beta*|P| = 6480
+    assert b_ours_0 < b_7341  # strictly sharper than #7341 = 2161
+    assert b_triv == Fraction(6480, 1) and b_ours_0 == Fraction(2021, 1) and b_7341 == Fraction(2161, 1)
+    assert b_7341 - b_ours_0 == 2 * (S0 + 3 * P_cnt * h_ex) + beta_t - 1 == Fraction(140, 1)
+    # Worst-case hot start s_0 = 2 (S_0 = 2|P| = 162) at eps = 1, h = 1/6 beats trivial 6480 in 90-dps Arb
+    exp_m3 = (-flint.arb(3)).exp()
+    b_hot_eps1 = (
+        exp_m3 * 2 * 40 * 81
+        + (1 - exp_m3 + 3 * (flint.arb(1) / 6)) * 40 * 81
+        + 1
+    )
+    assert b_hot_eps1 < flint.arb(6480)
+    # Verify eps = 0, h >= 2/3 ALWAYS exceeds 2*beta*|P| for SU(2)
+    assert beta_t * 0 + 3 * beta_t * P_cnt * Fraction(2, 3) + 1 > b_triv
 
-    # 4. Exact 3D discrete d^* d rank, eigenvalue sum (trace), and equipartition on N=3 periodic cubic lattice
+    # 4. Exact 3D discrete d^* d (GFF around U=I) AND covariant toron d_h^* d_h rank, determinant,
+    #    and trace on N=3 periodic cubic lattice, plus quaternion & SVD identities for Theorem 5(3)
     N_lat = 3
     dim_links = 3 * N_lat ** 3
-    # Build incidence operator d from 0-forms to 1-forms and curl operator C from 1-forms to 2-forms
+    # Build curl operator C from 1-forms to 2-forms (trivial vacuum U = I)
     def _idx_v(x, y, z):
         return ((x % N_lat) * N_lat + (y % N_lat)) * N_lat + (z % N_lat)
 
@@ -664,12 +698,99 @@ def verify_theorem5(p: dict) -> dict:
     tr_D = float(np.trace(DstarD))
     assert rank_D == 2 * (N_lat ** 3 - 1)
     assert abs(tr_D - 12.0 * N_lat ** 3) < 1e-12
-    # Check SU(2) and SU(3) equipartition and Hessian trace
+    # Check SU(2) and SU(3) trivial-vacuum GFF equipartition and Hessian trace
     for n in (2, 3):
         equip = (n * n - 1) * (rank_D // 2)
         assert equip == (n * n - 1) * (N_lat ** 3 - 1)
         tr_M_factor = (n * n - 1) * tr_D / (2 * n)
         assert abs(tr_M_factor - float(Fraction(2 * (n * n - 1), n) * 3 * N_lat ** 3)) < 1e-12
+
+    # Generic commuting constant toron h(theta) = (exp(theta_mu T_3)) for SU(2) on N = 3:
+    # verify exact rank 2*(3*N^3 - 1) = 160, nullity 3*N^3 + 2 = 83, trace 36*N^3, and Fourier log-det
+    thetas = (1.1, 2.3, 0.7)
+    rot_mats = [
+        np.array([[np.cos(t), -np.sin(t), 0.0], [np.sin(t), np.cos(t), 0.0], [0.0, 0.0, 1.0]])
+        for t in thetas
+    ]
+    Ch = np.zeros((3 * dim_links, 3 * dim_links), dtype=np.float64)
+    for x in range(N_lat):
+        for y in range(N_lat):
+            for z in range(N_lat):
+                for pl, (mu, nu) in enumerate(planes):
+                    r = _idx_p(x, y, z, pl) * 3
+                    sm = [x + (mu == 0), y + (mu == 1), z + (mu == 2)]
+                    sn = [x + (nu == 0), y + (nu == 1), z + (nu == 2)]
+                    c_sm = _idx_e(*sm, nu) * 3
+                    c_n0 = _idx_e(x, y, z, nu) * 3
+                    c_sn = _idx_e(*sn, mu) * 3
+                    c_m0 = _idx_e(x, y, z, mu) * 3
+                    Ch[r : r + 3, c_sm : c_sm + 3] += rot_mats[mu]
+                    Ch[r : r + 3, c_n0 : c_n0 + 3] -= np.eye(3)
+                    Ch[r : r + 3, c_sn : c_sn + 3] -= rot_mats[nu]
+                    Ch[r : r + 3, c_m0 : c_m0 + 3] += np.eye(3)
+    ev_h = np.linalg.eigvalsh(Ch.T @ Ch)
+    pos_h = ev_h[ev_h > 1e-9]
+    flat_lim_expected = 3 * (N_lat ** 3) + int(p["su2_flat_limit_const"])
+    assert len(pos_h) == 2 * flat_lim_expected  # 160 = 2 * 80 (NOT 156 = 2 * 78)
+    assert len(ev_h) - len(pos_h) == 3 * (N_lat ** 3) + 2  # 83 = dim(F_reg)
+    assert abs(float(np.trace(Ch.T @ Ch)) - 36.0 * (N_lat ** 3)) < 1e-11
+    log_det_th = 0.0
+    for k0 in range(N_lat):
+        for k1 in range(N_lat):
+            for k2 in range(N_lat):
+                ks = (k0, k1, k2)
+                if any(ks):
+                    lam_c = 4.0 * sum(np.sin(np.pi * ks[mu] / N_lat) ** 2 for mu in range(3))
+                    log_det_th += 2.0 * float(np.log(lam_c))
+                lam_r = 4.0 * sum(np.sin(np.pi * ks[mu] / N_lat + 0.5 * thetas[mu]) ** 2 for mu in range(3))
+                log_det_th += 4.0 * float(np.log(lam_r))
+    assert abs(float(np.sum(np.log(pos_h))) - log_det_th) < 1e-10
+    # Verify exact SU(n) toron vs U=I scaling exponent ratio: (n-1)*(n-3)/4
+    for n_chk, exp_val in ((2, Fraction(-1, 4)), (3, Fraction(0, 1)), (4, Fraction(3, 4))):
+        alpha_tor = (n_chk * n_chk - 1) * (N_lat ** 3) - (n_chk - 1)
+        alpha_u1 = (n_chk * n_chk - 1) * (Fraction(N_lat ** 3) - Fraction(1, 4))
+        assert alpha_tor - alpha_u1 == exp_val
+    # Verify exact SU(2) quaternion commutator identity and 3x3 SVD cross-product identity
+    rng_q = np.random.default_rng(897805)
+    for _ in range(10):
+        q1 = rng_q.normal(size=4)
+        q1 /= np.linalg.norm(q1)
+        q2 = rng_q.normal(size=4)
+        q2 /= np.linalg.norm(q2)
+        def _qm(a, b):
+            return np.array([
+                a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+                a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+                a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+                a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+            ])
+        comm = _qm(_qm(q1, q2), _qm(np.array([q1[0], -q1[1], -q1[2], -q1[3]]), np.array([q2[0], -q2[1], -q2[2], -q2[3]])))
+        assert abs((1.0 - float(comm[0])) - 2.0 * float(np.sum(np.cross(q1[1:], q2[1:]) ** 2))) < 1e-13
+        A_svd = rng_q.normal(size=(3, 3))
+        sv = np.linalg.svd(A_svd, compute_uv=False)
+        lhs_sv = sum(float(np.sum(np.cross(A_svd[i], A_svd[j]) ** 2)) for i, j in ((0, 1), (1, 2), (2, 0)))
+        rhs_sv = float(sv[0] ** 2 * sv[1] ** 2 + sv[0] ** 2 * sv[2] ** 2 + sv[1] ** 2 * sv[2] ** 2)
+        assert abs(lhs_sv - rhs_sv) < 1e-11
+    # Cross-check independent Slurm heat-bath JSON (required)
+    hb_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "su2_n3_heatbath.json")
+    assert os.path.exists(hb_path), f"Missing {hb_path}"
+    with open(hb_path, "r", encoding="utf-8") as fh:
+        hb = json.load(fh)
+    assert hb["theory_full_flat_set_limit"] == flat_lim_expected == 80
+    assert hb["theory_trivial_vacuum_gff"] == 78
+    for ch in hb["chains"]:
+        assert ch["N"] == 3 and ch["beta"] in (200.0, 800.0)
+        assert abs(ch["mean"] - 80.0) < max(0.8, 5.0 * ch["mean_se"])
+        assert abs(ch["mean"] - 78.0) > 20.0 * ch["mean_se"]
+        assert abs(ch["var"] - 80.0) < max(4.0, 5.0 * ch["var_se"])
+    b800_cold = [c for c in hb["chains"] if c["beta"] == 800.0 and c["init"] == "cold"][0]
+    b800_toron = [c for c in hb["chains"] if c["beta"] == 800.0 and c["init"] == "toron"][0]
+    hb_summary = {
+        "thm5_hb_b800_cold_mean": f"{b800_cold['mean']:.4f}",
+        "thm5_hb_b800_cold_var": f"{b800_cold['var']:.4f}",
+        "thm5_hb_b800_toron_mean": f"{b800_toron['mean']:.4f}",
+        "thm5_hb_b800_toron_var": f"{b800_toron['var']:.4f}",
+    }
 
     # 5. Exact 3D lattice Poisson-Bessel flowed-action identity in 90-dps Arb
     s_flow = flint.arb(1) / 200
@@ -694,15 +815,22 @@ def verify_theorem5(p: dict) -> dict:
     assert abs(ratios_conv[2] - 1.0) < abs(ratios_conv[1] - 1.0) < abs(ratios_conv[0] - 1.0)
     assert abs(ratios_conv[2] - 1.0) < 0.01
 
-    return {
+    out = {
         "thm5_su2_kappa": str(p["su2_kappa"]),
         "thm5_su3_kappa": str(p["su3_kappa"]),
         "thm5_su2_uv": f"{int(p['su2_uv_coeff'])}*L^3*a^-5",
         "thm5_su3_uv": f"{int(p['su3_uv_coeff'])}*L^3*a^-5",
+        "thm5_su2_flat_limit_N3": str(flat_lim_expected),
+        "thm5_su2_gff_N3": str((2 * 2 - 1) * (N_lat ** 3 - 1)),
+        "thm5_ex_N3_trivial": str(b_triv),
+        "thm5_ex_N3_ours": str(b_ours_0),
+        "thm5_ex_N3_7341": str(b_7341),
         "thm5_poisson_err": f"{max_pb_err_f:.2e}",
         "thm5_conv_ratio_N64": f"{ratios_conv[2]:.6f}",
         "thm5_overhead_saved_ex": str(b_7341 - b_ours_0),
     }
+    out.update(hb_summary)
+    return out
 
 
 def run_all(p: dict) -> dict:
@@ -734,6 +862,9 @@ def run_tamper_tests() -> tuple[int, int]:
         ("T14_bchz_hessian_sign_flip", lambda d: d.__setitem__("bchz_hessian_sign", Fraction(-1, 1))),
         ("T15_su3_uv_coeff_wrong", lambda d: d.__setitem__("su3_uv_coeff", Fraction(36, 1))),
         ("T16_poisson_bessel_sign_flip", lambda d: d.__setitem__("poisson_bessel_sign", Fraction(-1, 1))),
+        ("T17_su2_flat_limit_uses_gff_78", lambda d: d.__setitem__("su2_flat_limit_const", Fraction(-3, 1))),
+        ("T18_thm5_ex_N2_violates_ge3", lambda d: d.__setitem__("thm5_ex_N", Fraction(2, 1))),
+        ("T19_thm5_ex_unit_window_uninformative", lambda d: d.__setitem__("thm5_ex_h", Fraction(1, 1))),
     ]
     rejected = 0
     for name, mutate in mutations:

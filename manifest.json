@@ -4,32 +4,40 @@
   "entrypoint": "bash verify.sh",
   "files": {
     "README.md": {
-      "bytes": 5458,
-      "sha256": "463a1c77bae8caaa3e58cd4ceb9fad0db7b048a15640b321f39c9a9234621307"
+      "bytes": 6718,
+      "sha256": "03512bca30cdf4bd0073477047e3796afecf354c0891a231f354939541f3e3ed"
     },
     "check_output.txt": {
-      "bytes": 950,
-      "sha256": "c955aa71dcf61ad4c5fd1a00f40249d82f751d17a439dabdb55f67362caa51bb"
+      "bytes": 1239,
+      "sha256": "d542f05751789baa1f68c5b11594279d787bfb317c8dbfaf9e2d631ed2527c6d"
+    },
+    "data/su2_n3_heatbath.json": {
+      "bytes": 1986,
+      "sha256": "a1ff4a6c2f8a40bd17b86cb907b820a41845750a43d7ca42a363b7a9263fa28e"
     },
     "log.md": {
-      "bytes": 5118,
-      "sha256": "b00ae0cd87b7a61ae1fbe2139cfa32256a2deee2a985a27a41d294794ac54355"
+      "bytes": 8736,
+      "sha256": "a97b40bdcaedbba319614500c8f852b43c5605e0f5dd4c8cea783d01b8f3834c"
     },
     "proof.md": {
-      "bytes": 64664,
-      "sha256": "de9dadda3ef63920939759b392a39ff90304f0bdc6276f6136453198e3bc48d3"
+      "bytes": 81220,
+      "sha256": "aeb6da8855b93b42b382bcc32970ad1f2b9ac924ee8d203ca6beaeb2cb466765"
+    },
+    "su2_n3_heatbath.py": {
+      "bytes": 14684,
+      "sha256": "5794453257e50bf522b54077aecdfe580dbc79bc80619305a51ffca165cb075d"
     },
     "trace/events.jsonl": {
-      "bytes": 2245,
-      "sha256": "4f4d8844ada9e0934113d877fa89e7f838445cd7faa86149ca3e59933cd215fc"
+      "bytes": 4097,
+      "sha256": "2a7bc333fb2b214c3088bed1067d071f296115f814c7f767d5e0ce03bdd2e5d5"
     },
     "verify.py": {
-      "bytes": 34244,
-      "sha256": "81f48c802a29305740c0aa5776adf1664e0ca825d3f812ab24f6da50d73f2838"
+      "bytes": 41898,
+      "sha256": "96791703e5f47553a42f6f8e6c7ed0d3d0016b652ec7844b8632dd63027aa67a"
     },
     "verify.sh": {
-      "bytes": 172,
-      "sha256": "75a4739c0611312f2149be83728148062d7a2d62a8b3bc9dfd49ff282740fc0d"
+      "bytes": 177,
+      "sha256": "c36c84c4a2212a2fda5f3e024b2a3787700dbd99daf2c127609810e7f4c62d7c"
     }
   },
   "packages": {
